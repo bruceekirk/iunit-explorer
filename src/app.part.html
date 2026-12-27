@@ -1,0 +1,369 @@
+<title>I-Unit Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout (Dec 4, 2026): a toolbar picks the data; the overview (compression series) and the selected scan's maps sit
+   side by side at the top; the scan's numbers, one diameter with the triangle histogram, and the scans table follow.
+   The analysis settings live in a drawer on the right, opened from the toolbar. */
+:root {
+  --bg: #eceeec;
+  --surface: #fafbfa;
+  --surface-2: #f2f4f3;
+  --ink: #14181b;
+  --ink-2: #48525a;
+  --ink-3: #6f7a80;
+  --rule: #d3d9d7;
+  --accent: #0a6c88;
+  --accent-ink: #ffffff;
+  --accent-soft: #d6e8ee;
+  --mark: #c84a12;
+  --bar: #9aa6ab;
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --font-display: "Barlow Semi Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1214; --surface: #171b1e; --surface-2: #1d2225; --ink: #e5e9e7; --ink-2: #a8b1b5; --ink-3: #848f94;
+    --rule: #2a3136; --accent: #4db4d2; --accent-ink: #052733; --accent-soft: #15333d; --mark: #ff7d45; --bar: #56636a;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1214; --surface: #171b1e; --surface-2: #1d2225; --ink: #e5e9e7; --ink-2: #a8b1b5; --ink-3: #848f94;
+  --rule: #2a3136; --accent: #4db4d2; --accent-ink: #052733; --accent-soft: #15333d; --mark: #ff7d45; --bar: #56636a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--ink); }
+body { font: 15px/1.45 var(--font-body); margin: 0; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 14px 40px; }
+.app { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+h1 { font: 700 26px/1.1 var(--font-display); letter-spacing: 0.01em; margin: 0; }
+.tag { font: 500 12.5px/1.3 var(--font-data); color: var(--ink-2); }
+.top p.lead { margin: 0; color: var(--ink-2); flex: 1 1 480px; min-width: 0; max-width: 100ch; font-size: 14.5px; }
+.top details { flex: 1 1 100%; }
+.top details summary { font: 600 12.5px var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); cursor: pointer; }
+.top details .body { margin-top: 6px; }
+
+/* toolbar */
+.bar { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 0 var(--bg); }
+.bar .fld { display: flex; align-items: center; gap: 7px; font-size: 14px; min-width: 0; }
+.bar .fld label { color: var(--ink-2); white-space: nowrap; }
+.bar select { width: auto; max-width: 210px; }
+.bar .sp { flex: 1 1 auto; }
+.bar .drop { margin: 0; padding: 6px 12px; font-size: 13.5px; white-space: nowrap; }
+.bar .btn { white-space: nowrap; }
+#status { flex: 1 1 100%; margin: 0; }
+
+main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
+.two.b { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); padding: 12px 14px; min-width: 0; }
+.panel h2, .drawer h2, .h2 { font: 600 13px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); margin: 0 0 10px; text-wrap: balance; }
+.panel h3, .drawer h3 { font: 600 12.5px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); margin: 14px 0 8px; }
+.field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; margin-bottom: 9px; }
+.field label { font-size: 14px; }
+.field output, .field .val { font: 500 13px var(--font-data); color: var(--ink); font-variant-numeric: tabular-nums; }
+.field input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.field small { grid-column: 1 / -1; color: var(--ink-3); font-size: 12.5px; line-height: 1.35; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin-bottom: 9px; }
+.check input { accent-color: var(--accent); margin-top: 3px; }
+.check small { display: block; color: var(--ink-3); font-size: 12.5px; line-height: 1.35; }
+select, input[type=number] { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--rule); border-radius: 4px; padding: 5px 6px; width: 100%; }
+input[type=number] { width: 84px; font-family: var(--font-data); }
+.btn { font: 600 13px var(--font-display); letter-spacing: 0.05em; text-transform: uppercase; background: var(--surface-2); color: var(--ink); border: 1px solid var(--rule); border-radius: 5px; padding: 7px 10px; cursor: pointer; }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.seg { display: inline-grid; grid-auto-flow: column; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; }
+.seg button { font: 600 12.5px var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; background: var(--surface-2); color: var(--ink-2); border: 0; padding: 6px 10px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drop { border: 1.5px dashed var(--ink-3); border-radius: var(--r); padding: 12px; text-align: center; color: var(--ink-2); font-size: 13.5px; cursor: pointer; }
+.drop.over { border-color: var(--accent); color: var(--ink); background: var(--surface-2); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.status { font: 500 12.5px var(--font-data); color: var(--ink-2); min-height: 1.4em; }
+.status.busy::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--mark); margin-right: 6px; vertical-align: 1px; }
+details > summary { cursor: pointer; font: 600 13px var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+details .body { padding-top: 10px; }
+.prose { max-width: 80ch; }
+.prose p { margin: 0 0 9px; }
+code, .f { font-family: var(--font-data); font-size: 0.92em; }
+
+/* settings drawer */
+.drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(360px, 100%); background: var(--surface); border-left: 1px solid var(--rule); box-shadow: -8px 0 24px rgba(0,0,0,0.12); z-index: 40; overflow-y: auto; padding: 14px 16px 30px; transform: translateX(102%); transition: transform 0.18s ease-out; }
+.drawer.open { transform: none; }
+.drawer .dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.drawer .dhead h2 { margin: 0; }
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.18); z-index: 30; }
+
+/* readout */
+.scanhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: flex-start; margin-bottom: 8px; }
+.scanhead > div { min-width: 0; flex: 1 1 260px; }
+.dsname { font: 500 15.5px/1.3 var(--font-data); margin: 0 0 3px; overflow-wrap: anywhere; }
+.dsnote { margin: 0; color: var(--ink-2); font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { font: 500 12px/1.2 var(--font-data); padding: 3px 7px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.chip.warn { border-color: var(--mark); color: var(--mark); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.rohead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.rohead h2 { margin: 0; }
+.ro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 4px 20px; margin-top: 8px; }
+.ro-grid.wide { grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr)); }
+.ro-grid section { min-width: 0; overflow-x: auto; }
+table.ro { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.ro th, table.ro td { padding: 4px 6px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+table.ro th:first-child, table.ro td:first-child { text-align: left; white-space: normal; padding-left: 0; }
+table.ro caption { text-align: left; font: 600 12.5px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); padding: 10px 0 4px; }
+table.ro thead th { font: 600 11.5px var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+table.ro td.num { font: 500 13px var(--font-data); font-variant-numeric: tabular-nums; }
+table.ro tr.key td { font-weight: 600; }
+table.ro tr.key td.num { color: var(--ink); }
+table.ro tr.ref td { color: var(--ink-2); }
+
+/* maps */
+.vhead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.vhead h2 { margin: 0; }
+.mini { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--ink-2); }
+.mini label { display: flex; gap: 5px; align-items: center; }
+.mini select { width: auto; padding: 3px 4px; font-size: 13px; }
+.maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.map { position: relative; min-width: 0; }
+.map .h2 { margin: 0 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map .cap { font: 500 11.5px/1.3 var(--font-data); color: var(--ink-2); margin-top: 4px; min-height: 1.3em; overflow-wrap: anywhere; }
+.map canvas { width: 100%; max-width: 100%; aspect-ratio: 1; display: block; border-radius: 4px; background: var(--surface-2); cursor: crosshair; }
+.cbars { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 18px; margin-top: 10px; }
+.cbar { font: 500 11.5px var(--font-data); color: var(--ink-2); min-width: 0; }
+.cbar canvas { width: 100%; height: 42px; display: block; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface); font: 500 12px/1.4 var(--font-data); padding: 5px 8px; border-radius: 4px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); z-index: 5; }
+.hint { font-size: 12.5px; color: var(--ink-3); margin: 8px 0 0; }
+
+/* profile, histogram, series */
+.chart { position: relative; }
+.chart canvas { width: 100%; display: block; }
+#profile { height: 300px; }
+#hist { height: 300px; }
+.series { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.series canvas { height: 290px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-2); margin: 2px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.legend i.line { width: 18px; height: 0; border-radius: 0; border-top: 2px solid var(--ink); }
+.legend i.dash { width: 18px; height: 0; border-radius: 0; border-top: 1.5px dashed var(--ink-2); }
+.legend svg { width: 20px; height: 8px; flex: none; }
+.legend b { font: 500 12.5px var(--font-data); color: var(--ink); font-weight: 500; }
+.tablewrap { overflow: auto; max-height: 520px; margin-top: 10px; border-top: 1px solid var(--rule); }
+table.scans { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+table.scans th, table.scans td { padding: 4px 5px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+table.scans th:first-child, table.scans td:first-child { text-align: left; }
+table.scans th { font: 600 11.5px var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+table.scans td.num { font: 500 12px var(--font-data); font-variant-numeric: tabular-nums; }
+table.scans td.txt { text-align: left; }
+table.scans td.fn { text-align: left; font: 500 11.5px var(--font-data); }
+table.scans tbody tr { cursor: pointer; }
+table.scans tbody tr:hover td { background: var(--surface-2); }
+table.scans tbody tr.cur td { background: var(--accent-soft); }
+table.scans td.c { text-align: center; }
+table.scans input { accent-color: var(--accent); }
+.st { font: 500 11.5px var(--font-data); color: var(--ink-3); }
+.empty { color: var(--ink-3); font-size: 13.5px; padding: 18px 0; }
+.found { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 8px 18px; }
+.found p { margin: 0; font-size: 14px; }
+.found b { font: 600 13px var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); display: block; margin-bottom: 3px; }
+@media (max-width: 980px) {
+  .two, .two.b { grid-template-columns: minmax(0, 1fr); }
+  .series { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+  .cbars { grid-template-columns: minmax(0, 1fr); }
+  .bar { position: static; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app">
+  <header class="top">
+    <h1>I-Unit Explorer</h1>
+    <span class="tag">iunits_v4.3 · the paper's 495 scans and 102 simulated states · runs in this browser</span>
+    <p class="lead">The surface scans of <i>Geometry and Thickness Govern the Buckling of Compressed Liquid Crystal Elastomer Cones</i> (McCracken, Kirkpatrick, Duffy, Anseth, Biggins and White). Pick a condition, thickness and film in the bar below, then a scan on the plots or in the table, to see its maps, one of its diameters and its numbers. Drop your own STL scans on the page to run the same analysis on them; the files stay on this device.</p>
+    <details>
+      <summary>What the paper found</summary>
+      <div class="body found">
+        <p><b>Ridges follow the relative height</b> Plotted against h/H₀, cones of both formulations and all thicknesses form nearly the same number of ridges (within about 20%). The count has the magnitude predicted for a cone that buckles without stretching, b<sub>m</sub> ≈ 2H₀/h, near h/H₀ ≈ 0.14, but increases more slowly with compression, b<sub>m</sub> ∝ (h/H₀)<sup>−0.56</sup>, as it does in the simulations. b<sub>m</sub> counts the extrema along a diameter; for the thick stacks these are shallow folds rather than ridges.</p>
+        <p><b>Thickness and the excess area</b> The excess area ε<sub>A</sub> stays near its uncompressed value at mild compression and then decreases while the film outlines expand, consistent with in-plane stretching. Thicker films generally keep a smaller fraction of their initial excess area at matched compression, partly because their cones hold less to begin with; as a change of the surface-to-footprint ratio the thickness dependence is much weaker, so the measurements give no quantitative thickness criterion for the onset of stretching.</p>
+        <p><b>Formulation</b> At 110°C, C6BCnM and CnM form cones of similar slope on the stage (effective azimuthal contraction of 5.9% and 5.1%, inferred from the slopes, although their isostress contractions are 12.5% and 3.5%) and similar numbers of ridges at matched compression; below h/H₀ ≈ 0.05 the CnM ridges are less ring-like (ring order 0.62 against 0.86).</p>
+        <p><b>Simulations</b> In the simulated cones (the three series under Data), material elements carry hoop tension with radial compression, so membrane strain develops at nearly conserved surface area, and the strain tracks the loss of excess area.</p>
+        <p><b>Heights and references</b> All heights come from the scans, measured from the plane of the film corners; under load the slide tilts by about 0.8°, so the compressed height is read at the film center where the ridge tops trace the slide, with the spread of the gap across the film. Every scan is referred to the uncompressed cones of its formulation, temperature and thickness.</p>
+      </div>
+    </details>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Data and settings">
+    <div class="fld"><label for="builtin">Data</label><select id="builtin"></select></div>
+    <div id="dsFilter" hidden style="display:contents">
+      <div class="fld"><label for="dsCond">Condition</label><select id="dsCond"></select></div>
+      <div class="fld"><label for="dsLayers">Thickness</label><select id="dsLayers"></select></div>
+      <div class="fld"><label for="dsFilm">Film</label><select id="dsFilm"></select></div>
+    </div>
+    <span class="sp"></span>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Open STL files">Open STL files or drop them here</div>
+    <input type="file" id="file" accept=".stl,.csv" multiple hidden>
+    <button class="btn" id="setBtn" type="button" aria-expanded="false" aria-controls="drawer">Settings</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+
+  <main>
+    <div class="two">
+      <section class="panel" aria-labelledby="h-series">
+        <div class="vhead"><h2 id="h-series">Compression series</h2><span class="tag" id="seriesInfo"></span></div>
+        <div class="legend" id="seriesLegend"></div>
+        <div class="series">
+          <div class="chart"><div class="h2" style="margin-bottom:4px">Buckling mode b<sub>m</sub></div><canvas id="chBm" aria-label="Buckling mode against compressed height"></canvas></div>
+          <div class="chart"><div class="h2" style="margin-bottom:4px">Excess area retained, ε<sub>A</sub>/ε<sub>A0</sub></div><canvas id="chRet" aria-label="Areal excess retained against compressed height"></canvas></div>
+        </div>
+        <div class="tip" id="seriesTip" hidden></div>
+        <p class="hint">Click a point to open that scan. The ring around a point marks the scan on screen.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="dsName">
+        <div class="scanhead">
+          <div>
+            <p class="dsname" id="dsName">Loading…</p>
+            <p class="dsnote" id="dsNote"></p>
+            <div class="chips" id="chips"></div>
+          </div>
+        </div>
+        <div class="vhead">
+          <h2 id="h-maps">Maps</h2>
+          <div class="mini">
+            <span class="seg" role="group" aria-label="Algorithm shown" id="viewSeg" hidden><button type="button" id="vV4" aria-pressed="true">v4</button><button type="button" id="vLeg" aria-pressed="false">Legacy</button></span>
+            <label for="mapStyle">I-units <select id="mapStyle"><option value="both">Nodes and patches</option><option value="nodes">Nodes</option><option value="patches">Patches</option></select></label>
+            <label for="scaleMode">Scale <select id="scaleMode"><option value="fixed">0–36% (paper)</option><option value="auto">This scan</option></select></label>
+            <label for="cmap">Colors <select id="cmap"><option value="viridis">Viridis</option><option value="cividis">Cividis</option><option value="magma">Magma</option><option value="jet">Jet</option></select></label>
+            <label for="hNorm">Height <select id="hNorm"><option value="mm">mm</option><option value="rel">z/h</option></select></label>
+            <label for="showDust"><input type="checkbox" id="showDust"> Dust</label>
+          </div>
+        </div>
+        <div class="maps" id="maps">
+          <div class="map" id="mHeight"><div class="h2">Height</div><canvas id="cHeight" aria-label="Height map"></canvas><div class="cap" id="hInfo"></div></div>
+          <div class="map" id="mNodes"><div class="h2">I-unit nodes</div><canvas id="cNodes" aria-label="I-unit node map"></canvas><div class="cap" id="nInfo"></div></div>
+          <div class="map" id="mPatches"><div class="h2">I-unit patches</div><canvas id="cPatches" aria-label="I-unit patch map"></canvas><div class="cap" id="pInfo"></div></div>
+          <div class="map" id="mAreal"><div class="h2">Areal excess</div><canvas id="cAreal" aria-label="Areal excess map"></canvas><div class="cap" id="aInfo"></div></div>
+        </div>
+        <div class="cbars">
+          <div class="cbar"><canvas id="hBar" aria-hidden="true"></canvas></div>
+          <div class="cbar"><canvas id="sBar" aria-hidden="true"></canvas></div>
+        </div>
+        <div class="tip" id="mapTip" hidden></div>
+        <p class="hint">Hover a map for its value. Click a map to show that diameter below.</p>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="h-ro">
+      <div class="rohead">
+        <h2 id="h-ro">Numbers for this scan</h2>
+        <div class="actions">
+          <button class="btn" id="saveKey" type="button" hidden>Save keyOutputs.csv</button>
+          <button class="btn" id="saveSam" type="button" hidden>Save samples.csv</button>
+          <button class="btn" id="saveTri" type="button" hidden>Save triangles.csv</button>
+          <button class="btn" id="copyKey" type="button">Copy table as CSV</button>
+        </div>
+      </div>
+      <div class="ro-grid" id="roGrid"></div>
+    </section>
+
+    <div class="two b">
+      <section class="panel" aria-labelledby="h-prof">
+        <div class="vhead">
+          <h2 id="h-prof">One diameter</h2>
+          <div class="mini" style="flex:1 1 280px;max-width:480px"><label for="ang" style="flex:1">Direction <input type="range" id="ang" min="0" max="179" step="1" value="90" style="flex:1;min-width:0;accent-color:var(--accent)"></label><output id="angO" class="tag"></output></div>
+        </div>
+        <div class="legend" id="profLegend"></div>
+        <div class="chart"><canvas id="profile" aria-label="Height profile along one diameter with its triangles"></canvas><div class="tip" id="profTip" hidden></div></div>
+        <p class="hint" id="pNote"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="h-hist">
+        <h2 id="h-hist">ε<sub>I</sub> per triangle, core</h2>
+        <div class="chart"><canvas id="hist" aria-label="Histogram of the I-unit strain of each triangle"></canvas></div>
+        <div class="legend" id="histLegend" style="margin-top:8px"></div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="h-table">
+      <div class="vhead"><h2 id="h-table">Scans</h2><span class="tag" id="tableInfo"></span></div>
+      <div class="tablewrap"><table class="scans" id="scanTable"></table></div>
+      <p class="hint">Click a row to open that scan. Tick Unc. to make a scan an uncompressed reference; untick Use to leave it out of the references. S and Outline are from the paper's Python analyses (Supporting Information, Sections S10 and S12) and are given where those analyses cover the scan.</p>
+    </section>
+
+    <section class="panel">
+      <details>
+        <summary>How the numbers are made</summary>
+        <div class="body prose">
+          <p><b>Surface (S1–S5).</b> Each mesh is centered and scaled so its larger side spans −1 to 1; files exported in other units are rescaled by a power of ten. It is leveled by rotating the plane through the lowest 2% of points in each quadrant onto z = 0. Height-map cells that differ from the median of their 15 × 15 neighborhood by more than 4 scaled median absolute deviations and about 20 µm are dust or scan spikes; their points are left out of everything that follows. The highest point h<sub>max</sub> is the maximum of the cleaned map, and a plane is fitted to the ridge tops; under a tilted slide the ridge tops trace the slide, and where they do, the compressed height h is the height of that plane at the film center (otherwise h = h<sub>max</sub>). The cone slope is fitted between 15% and 85% of the radius, and the areal excess ε<sub>A</sub> = ΣA/ΣA<sub>proj</sub> − 1 comes straight from the mesh facets inside the core.</p>
+          <p><b>Diameters and triangles (S6–S7).</b> 180 diameters, 1° apart. Points within the band are averaged in bins, each bin's mean height placed at the mean position of its points, and isolated spikes are replaced by a Hampel filter. The maxima and minima are found on a copy smoothed over 5 bins, so that scan noise does not add ridges, and each is moved to the highest or lowest unsmoothed bin within two bins. Neighboring maxima, and neighboring minima, form triangles on the unsmoothed profile whose apex is the opposite extremum between them. Each gives ε<sub>I</sub> = ((π/2)H/L)<sup>2</sup> (Equation 7) and its exact arc excess. The profile excess of a scan is the exact excess length of its unsmoothed profiles inside the core (v4.1 measured the smoothed profile, which lowers ridges finer than about 1 mm).</p>
+          <p><b>Maps and statistics (S8–S9).</b> Nodes put each triangle's value at the midpoint of its base; patches paint it over the stretch of diameter its base spans. The buckling mode b<sub>m</sub> is the mean number of triangles per diameter; a cone that buckles without stretching gives b<sub>m</sub> ≈ 2H<sub>0</sub>/h. Patch and areal maps are scored by their coefficient of variation inside the core.</p>
+          <p><b>References (P1–P3).</b> Scans are grouped by formulation, temperature, layers and film letter. With the pooled reference (v4.3, the paper's), H<sub>0</sub> is the mean height of every uncompressed scan of the same formulation, temperature and layers, and the reference excess ε<sub>A0</sub> and cone slope s are the means over the same scans; with the film reference (v4.2), they are the medians over the film's own uncompressed scans (a film without one borrows from the other films of its group). λ = (1 + s<sup>2</sup>)<sup>−1/3</sup>, and every scan gets h/H<sub>0</sub>, its retained excess ε<sub>A</sub>/ε<sub>A0</sub> and, where h is the slide height at the center, ± half the change of the slide height across the central 12 mm.</p>
+          <p><b>The paper's further analyses.</b> For the scans of the paper, the table also carries the per-scan values of the Python analyses described in the Supporting Information, computed from the same meshes and outputs: the area of the film outline and its change within the compression cycle (Section S10), the ring order S, the coefficient of variation of the triangle base lengths and of the count over the diameters (Section S12), the fraction of the window pressed to within 20 µm of the corner plane (Sections S11 and S12, scans with h/H₀ ≤ 0.1), and where the strain sits, the outer/inner ratio of ε<sub>I</sub> with its azimuthal and radial variation (Section S12). They are shown with the scan's numbers and are not recomputed for files you open.</p>
+          <p>This page runs the same steps as <code>iunits_v4.m</code> (version 4.3). On the scans we checked it reproduces the MATLAB/Octave output columns to the six significant digits they are written with; where two bins of a profile have nearly equal heights, rounding can move an extremum, which changes a few triangles of a scan. The table of the paper's dataset holds the Octave values. The legacy option reproduces the v1/v2 numbers.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-label="Analysis settings" aria-hidden="true">
+    <div class="dhead"><h2>Analysis settings</h2><button class="btn" id="setClose" type="button">Close</button></div>
+    <p class="hint" style="margin:0 0 10px">The settings apply to files you open and to the example data. The paper's dataset keeps the Octave values at the default settings; its reference and compressed-height options can be switched below.</p>
+    <p class="hint" id="dataHint" style="margin:0 0 10px">File names like CTl-1L-A-0.29compression2-12V.stl give the film, layers and compression; a scan_metadata.csv opened with the files overrides them.</p>
+    <details id="synthBox" style="margin-bottom:12px">
+      <summary>Synthetic surface</summary>
+      <div class="body">
+        <div class="field"><label for="sShape">Shape</label>
+          <select id="sShape" style="width:auto"><option value="rings">Stretch-free rings</option><option value="spiral" selected>Stretch-free spiral</option><option value="cone">Unloaded cone only</option></select></div>
+        <div class="field"><label for="sLam">λ</label><output id="sLamO"></output><input type="range" id="sLam" min="0.85" max="0.98" step="0.005" value="0.94"></div>
+        <div class="field"><label for="sSp">Ridge spacing</label><output id="sSpO"></output><input type="range" id="sSp" min="0.3" max="4" step="0.05" value="1"></div>
+        <div class="field"><label for="sSh">Ridge shape</label><output id="sShO"></output><input type="range" id="sSh" min="0" max="1" step="0.05" value="0.3"><small>0 = smooth sinusoid, 1 = straight flanks with sharp crests</small></div>
+        <div class="field"><label for="sNz">Noise</label><output id="sNzO"></output><input type="range" id="sNz" min="0" max="10" step="0.5" value="2"></div>
+        <button class="btn primary" id="sGo" type="button">Generate</button>
+        <p class="hint">Makes the unloaded cone and, for rings or a spiral, a buckled surface with the same excess length, as one synthetic film.</p>
+      </div>
+    </details>
+    <h3 style="margin-top:0">Diameters and triangles</h3>
+    <div class="field"><label for="pBand">Band width</label><output id="pBandO"></output><input type="range" id="pBand" min="0.005" max="0.16" step="0.005" value="0.02"><small>Full width of each diameter strip, normalized units (1 unit ≈ 7.5 mm).</small></div>
+    <div class="field"><label for="pBin">Bin width</label><output id="pBinO"></output><input type="range" id="pBin" min="0.004" max="0.03" step="0.001" value="0.01"></div>
+    <div class="field"><label for="pWin">Smoothing window</label><output id="pWinO"></output><input type="range" id="pWin" min="1" max="15" step="2" value="5"><small>Moving average over this many bins, used to find the ridges. Without it, scan noise adds ridges.</small></div>
+    <div class="field"><label for="pMeasure">Measure on</label><select id="pMeasure" style="width:auto"><option value="raw">Unsmoothed profile (v4.2)</option><option value="smoothed">Smoothed profile (v4.1)</option></select><small>The moving average lowers ridges finer than about 1 mm, so v4.2 measures each triangle and the arc length on the unsmoothed profile.</small></div>
+    <div class="field"><label for="pSpk">Spike filter window</label><output id="pSpkO"></output><input type="range" id="pSpk" min="0" max="15" step="1" value="7"></div>
+    <div class="field"><label for="pSpkT">Spike threshold</label><output id="pSpkTO"></output><input type="range" id="pSpkT" min="2" max="10" step="0.5" value="4"></div>
+    <div class="field"><label for="pCore">Core radius</label><output id="pCoreO"></output><input type="range" id="pCore" min="0.5" max="1" step="0.05" value="0.9"></div>
+    <div class="field"><label for="pMinH">Minimum triangle height</label><output id="pMinHO"></output><input type="range" id="pMinH" min="0" max="20" step="0.5" value="0"></div>
+    <div class="field"><label for="pOverlap">Where patches overlap</label><select id="pOverlap" style="width:auto"><option value="mean">Mean</option><option value="max">Maximum</option></select></div>
+    <h3>Surface</h3>
+    <label class="check"><input type="checkbox" id="pDust" checked><span>Remove dust and spikes<small>Height-map cells far from their neighborhood median are left out of every measurement.</small></span></label>
+    <div class="field"><label for="pDustW">Dust window</label><output id="pDustWO"></output><input type="range" id="pDustW" min="5" max="31" step="2" value="15"></div>
+    <div class="field"><label for="pDustT">Dust threshold</label><output id="pDustTO"></output><input type="range" id="pDustT" min="2" max="10" step="0.5" value="4"></div>
+    <details>
+      <summary>More surface settings</summary>
+      <div class="body">
+        <div class="field"><label for="pHCell">Height-map cell</label><output id="pHCellO"></output><input type="range" id="pHCell" min="0.005" max="0.02" step="0.001" value="0.01"></div>
+        <div class="field"><label for="pACell">Areal-map cell</label><output id="pACellO"></output><input type="range" id="pACell" min="0.02" max="0.1" step="0.005" value="0.05"></div>
+        <div class="field"><label for="pTilt">Steepest facet kept</label><output id="pTiltO"></output><input type="range" id="pTilt" min="45" max="89" step="1" value="75"></div>
+        <div class="field"><label for="pSlo">Cone fit, inner radius</label><output id="pSloO"></output><input type="range" id="pSlo" min="0" max="0.5" step="0.05" value="0.15"></div>
+        <div class="field"><label for="pShi">Cone fit, outer radius</label><output id="pShiO"></output><input type="range" id="pShi" min="0.5" max="1" step="0.05" value="0.85"></div>
+      </div>
+    </details>
+    <h3>Heights and references</h3>
+    <div class="field"><label for="pHeightAt">Compressed height h</label><select id="pHeightAt" style="width:auto"><option value="center">Slide at the film center</option><option value="max">Highest point</option></select><small>Where the ridge tops trace a tilted slide, h is the slide height at the center (v4.1).</small></div>
+    <div class="field"><label for="pReference">Reference for h/H₀ and ε<sub>A</sub>/ε<sub>A0</sub></label><select id="pReference" style="width:auto"><option value="pooled">All uncompressed cones of the group (v4.3)</option><option value="film">The film's own uncompressed cone (v4.2)</option></select><small>Pooled: the mean over every uncompressed scan of the same formulation, temperature and thickness. Film: the median of the film's own uncompressed scans, else of the other films of the group. The paper uses the pooled reference; both are in the table.</small></div>
+    <h3>Comparison</h3>
+    <label class="check"><input type="checkbox" id="pLegacy"><span>Also run v1/v2 (legacy)<small>Adds a column with the original algorithm's numbers for the scan on screen.</small></span></label>
+    <div class="row"><button class="btn" id="reset" type="button">Reset to defaults</button></div>
+  </aside>
+</div>
